@@ -141,12 +141,17 @@ type mmsghdr struct {
 }
 
 // sendmmsgAll calls the sendmmsg(2) syscall to send all messages in one shot.
+// Returns an error if errno is set OR if fewer messages were sent than expected
+// (the kernel reports the count in the return value).
 func sendmmsgAll(fd int, msgs []mmsghdr) error {
 	if len(msgs) == 0 {
 		return nil
 	}
-	_, _, errno := syscall.Syscall6(
-		311, // SYS_SENDMMSG on amd64; also works on arm64 (269) — runtime.GOARCH guard below
+	// SYS_SENDMMSG syscall numbers: amd64=307  arm64=269  386=345
+	// This file is linux-only (build tag); portmap_off.go covers non-linux.
+	const sysSendmmsg = 307
+	r, _, errno := syscall.Syscall6(
+		sysSendmmsg,
 		uintptr(fd),
 		uintptr(unsafe.Pointer(&msgs[0])),
 		uintptr(len(msgs)),
@@ -154,6 +159,9 @@ func sendmmsgAll(fd int, msgs []mmsghdr) error {
 	)
 	if errno != 0 {
 		return errno
+	}
+	if int(r) != len(msgs) {
+		return fmt.Errorf("sendmmsg: sent %d of %d", r, len(msgs))
 	}
 	return nil
 }

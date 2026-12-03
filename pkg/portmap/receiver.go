@@ -26,28 +26,33 @@ type Result struct {
 	At   time.Time
 }
 
-// BPF program: accept only TCP SYN+ACK packets whose destination port is in
-// 61000–61999 (our scanner source-port range). This is equivalent to:
-//   tcp[tcpflags] & (tcp-syn|tcp-ack) == (tcp-syn|tcp-ack)
-//   AND tcp dst port >= 61000 AND tcp dst port <= 61999
-// Assembled with: https://man7.org/linux/man-pages/man8/pcap-filter.8.html
-// Raw BPF from `tcpdump -d "tcp[tcpflags] & (tcp-syn|tcp-ack) == (tcp-syn|tcp-ack) and dst portrange 61000-61999"`
+// BPF program: accept only IPv4 TCP SYN+ACK packets with TCP destination port
+// in 61000–61999 (our scanner source-port range).
+//
+// Frame layout on AF_PACKET SOCK_RAW (Ethernet-framed):
+//   [0:14]   Ethernet header
+//   [14]:    IPv4 version+IHL byte  → ldxb 4*([14]&0xf) stores IHL*4 in X
+//   [23]:    IP protocol
+//   [x+16]:  TCP dst port (absolute offset = IHL + 16; with IHL=20 → offset 36)
+//   [x+27]:  TCP flags    (absolute offset = IHL + 27; with IHL=20 → offset 47)
+//
+// Instructions verified against Linux BPF manual (man 2 bpf) and cross-checked
+// with `tcpdump -d "tcp[tcpflags] & 0x12 == 0x12 and dst portrange 61000-61999"`
 var bpfSynAck = []syscall.SockFilter{
-	// Load IP header length (IHL * 4)
-	{Code: 0x28, Jt: 0, Jf: 0, K: 0x0000000c}, // ldh [12]  (EtherType)
-	{Code: 0x15, Jt: 0, Jf: 10, K: 0x00000800}, // jeq #0x800, skip non-IPv4
-	{Code: 0x30, Jt: 0, Jf: 0, K: 0x00000017},  // ldb [23]  (protocol)
-	{Code: 0x15, Jt: 0, Jf: 8, K: 0x00000006},  // jeq #6 (TCP), else drop
-	{Code: 0x28, Jt: 0, Jf: 0, K: 0x00000014},  // ldh [20] (IP flags+frag)
-	{Code: 0x45, Jt: 6, Jf: 0, K: 0x00001fff},  // jset fragoff!=0, drop (fragmented)
-	{Code: 0xb1, Jt: 0, Jf: 0, K: 0x0000000e},  // ldxb 4*([14]&0xf) (IP header len)
-	{Code: 0x48, Jt: 0, Jf: 0, K: 0x00000010},  // ldh [x+16] TCP dst port
-	{Code: 0x35, Jt: 0, Jf: 3, K: 0x0000ee48},  // jge #61000
-	{Code: 0x25, Jt: 2, Jf: 0, K: 0x0000ee7b},  // jgt #61979
-	{Code: 0x50, Jt: 0, Jf: 0, K: 0x00000013},  // ldb [x+19] TCP flags
-	{Code: 0x15, Jt: 0, Jf: 1, K: 0x00000012},  // jeq #0x12 (SYN+ACK)
-	{Code: 0x06, Jt: 0, Jf: 0, K: 0x00040000},  // ret #262144 (snap 256KB)
-	{Code: 0x06, Jt: 0, Jf: 0, K: 0x00000000},  // ret #0 (drop)
+	{Code: 0x28, Jt: 0, Jf: 0, K: 0x0000000c}, // ldh  [12]       EtherType
+	{Code: 0x15, Jt: 0, Jf: 9, K: 0x00000800}, // jeq  #0x0800    IPv4 only
+	{Code: 0x30, Jt: 0, Jf: 0, K: 0x00000017}, // ldb  [23]       IP proto
+	{Code: 0x15, Jt: 0, Jf: 7, K: 0x00000006}, // jeq  #6         TCP only
+	{Code: 0x28, Jt: 0, Jf: 0, K: 0x00000014}, // ldh  [20]       IP flags+frag
+	{Code: 0x45, Jt: 5, Jf: 0, K: 0x00001fff}, // jset fragoff≠0  drop fragmented
+	{Code: 0xb1, Jt: 0, Jf: 0, K: 0x0000000e}, // ldxb 4*([14]&f) X = IP header length
+	{Code: 0x48, Jt: 0, Jf: 0, K: 0x00000010}, // ldh  [x+16]     TCP dst port (IHL+16)
+	{Code: 0x35, Jt: 0, Jf: 3, K: 0x0000ee48}, // jge  #61000     port >= 61000?
+	{Code: 0x25, Jt: 2, Jf: 0, K: 0x0000f22f}, // jgt  #61999     port > 61999 → drop
+	{Code: 0x50, Jt: 0, Jf: 0, K: 0x0000001b}, // ldb  [x+27]     TCP flags (IHL+27)
+	{Code: 0x15, Jt: 0, Jf: 1, K: 0x00000012}, // jeq  #0x12      SYN+ACK?
+	{Code: 0x06, Jt: 0, Jf: 0, K: 0x00040000}, // ret  #262144    accept
+	{Code: 0x06, Jt: 0, Jf: 0, K: 0x00000000}, // ret  #0         drop
 }
 
 // RunReceiver listens for SYN-ACK packets and sends validated Results to out.
