@@ -12,8 +12,13 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "monitor" {
-		os.Exit(runMonitor(os.Args[2:]))
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "monitor":
+			os.Exit(runMonitor(os.Args[2:]))
+		case "portmap":
+			os.Exit(runPortmap(os.Args[2:]))
+		}
 	}
 	args := types.ScrapeArgs{}
 	scrapeUsage := "-i <IPs/CIDRs or File> "
