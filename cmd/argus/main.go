@@ -32,6 +32,7 @@ func main() {
 	flag.IntVar(&args.SynRetries, "syncnt", 0, "Give up a connect after this many SYN retransmits (0 = kernel default, about 2 minutes; Linux)")
 	flag.BoolVar(&args.FastClose, "fast-close", false, "Close sockets with a reset instead of FIN + TIME_WAIT (Linux)")
 	flag.BoolVar(&args.Resume, "resume", false, "Resume from checkpoint (<input>.argchk) if one exists")
+	flag.StringVar(&args.HTOOutput, "hto-output", "", "write ip:port that TCP-connected but TLS-timed-out to this file (one per line); for a targeted follow-up scan with a longer -t")
 	//flag.BoolVar(&args.Help, "stats", false, "Print stats at the end")
 
 	flag.Parse()

@@ -23,6 +23,11 @@ type ScrapeArgs struct {
 	Rate       int    // most probes started per second (0 = no cap; concurrency alone then decides)
 	SynRetries int    // TCP_SYNCNT for each probe's socket (0 = the kernel default)
 	FastClose  bool   // close sockets with a reset instead of FIN + TIME_WAIT
+
+	// HTO output: when non-empty, every ip:port that completed TCP connect but
+	// timed out during the TLS handshake is written to this file, one per line.
+	// Use it to build a targeted follow-up scan with a longer -t.
+	HTOOutput string
 }
 
 // Result Types

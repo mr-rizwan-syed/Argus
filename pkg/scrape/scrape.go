@@ -21,6 +21,34 @@ import (
 )
 
 func RunScrape(args types.ScrapeArgs) {
+	// HTO output file: ip:port lines for addresses that TCP-connected but timed
+	// out during the TLS handshake.  Set up before anything else so the deferred
+	// flush runs last (after all workers have exited).
+	var htoWriter *bufio.Writer
+	var htoMu sync.Mutex
+	if args.HTOOutput != "" {
+		f, err := os.Create(args.HTOOutput)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[argus] cannot open hto-output %q: %v\n", args.HTOOutput, err)
+			os.Exit(1)
+		}
+		htoWriter = bufio.NewWriterSize(f, 256*1024)
+		defer func() {
+			htoMu.Lock()
+			htoWriter.Flush()
+			htoMu.Unlock()
+			f.Close()
+		}()
+	}
+	writeHTO := func(addr string) {
+		if htoWriter == nil {
+			return
+		}
+		htoMu.Lock()
+		fmt.Fprintln(htoWriter, addr)
+		htoMu.Unlock()
+	}
+
 	// Adaptive semaphore — auto-detects hardware when args.Concurrency == 0.
 	lim := adaptive.New(args.Concurrency)
 	go lim.Monitor()
@@ -242,6 +270,9 @@ SCAN:
 			if err != nil {
 				if baseCtx.Err() == nil { // a probe cut short by our own shutdown says nothing about the target
 					fails[kind].Add(1)
+					if kind == utils.FailHandshakeTimeout {
+						writeHTO(addr)
+					}
 				}
 				resultChannel <- types.Result{
 					IP:       addr,
