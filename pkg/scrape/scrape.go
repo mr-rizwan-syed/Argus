@@ -264,7 +264,7 @@ SCAN:
 			ctx, cancel := context.WithTimeout(baseCtx, time.Duration(args.Timeout)*time.Second)
 			defer cancel()
 
-			cert, kind, err := utils.Probe(ctx, addr, sockOpts)
+			cert, tlsState, kind, err := utils.Probe(ctx, addr, sockOpts)
 			totalScanned.Add(1)
 
 			if err != nil {
@@ -285,21 +285,30 @@ SCAN:
 			}
 
 			totalHits.Add(1)
+			keyType, keyBits := utils.CertKeyInfo(cert.PublicKey)
+			info := &types.CertificateInfo{
+				OriginIP:          addr,
+				Organization:      cert.Subject.Organization,
+				OrganizationUnit:  cert.Subject.OrganizationalUnit,
+				CommonName:        cert.Subject.CommonName,
+				SAN:               cert.DNSNames,
+				Domains:           append([]string{cert.Subject.CommonName}, cert.DNSNames...),
+				Emails:            cert.EmailAddresses,
+				IPAddrs:           cert.IPAddresses,
+				CertFingerprint:   utils.SHA256Fingerprint(cert.Raw),
+				PubkeyFingerprint: utils.SHA256Fingerprint(cert.RawSubjectPublicKeyInfo),
+				CertSigAlgo:       cert.SignatureAlgorithm.String(),
+				CertKeyType:       keyType,
+				CertKeyBits:       keyBits,
+			}
+			if tlsState != nil {
+				info.TLSVersion = tlsVersionName(tlsState.Version)
+				info.TLSCipher = tlsCipherName(tlsState.CipherSuite)
+			}
 			resultChannel <- types.Result{
-				IP:  addr,
-				Hit: true,
-				Certificate: &types.CertificateInfo{
-					OriginIP:          addr,
-					Organization:      cert.Subject.Organization,
-					OrganizationUnit:  cert.Subject.OrganizationalUnit,
-					CommonName:        cert.Subject.CommonName,
-					SAN:               cert.DNSNames,
-					Domains:           append([]string{cert.Subject.CommonName}, cert.DNSNames...),
-					Emails:            cert.EmailAddresses,
-					IPAddrs:           cert.IPAddresses,
-					CertFingerprint:   utils.SHA256Fingerprint(cert.Raw),
-					PubkeyFingerprint: utils.SHA256Fingerprint(cert.RawSubjectPublicKeyInfo),
-				},
+				IP:          addr,
+				Hit:         true,
+				Certificate: info,
 			}
 		}(addr)
 	}
@@ -343,6 +352,57 @@ SCAN:
 		os.Remove(randomCkpt)
 	}
 
+}
+
+// tlsVersionName maps a TLS version uint16 to a readable string.
+func tlsVersionName(v uint16) string {
+	switch v {
+	case 0x0304:
+		return "TLS 1.3"
+	case 0x0303:
+		return "TLS 1.2"
+	case 0x0302:
+		return "TLS 1.1"
+	case 0x0301:
+		return "TLS 1.0"
+	default:
+		return "unknown"
+	}
+}
+
+// tlsCipherName returns a human-readable cipher suite name.
+// Falls back to a hex string for unknown suites.
+func tlsCipherName(id uint16) string {
+	name := tlsCipherSuiteName(id)
+	if name != "" {
+		return name
+	}
+	return fmt.Sprintf("0x%04x", id)
+}
+
+// tlsCipherSuiteName maps the most common TLS 1.3 and TLS 1.2 cipher suite
+// IDs to their IANA names, without importing crypto/tls constants (which would
+// add a dependency on the full TLS negotiation table).
+func tlsCipherSuiteName(id uint16) string {
+	names := map[uint16]string{
+		// TLS 1.3 suites
+		0x1301: "TLS_AES_128_GCM_SHA256",
+		0x1302: "TLS_AES_256_GCM_SHA384",
+		0x1303: "TLS_CHACHA20_POLY1305_SHA256",
+		// TLS 1.2 ECDHE suites (most common)
+		0xc02b: "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+		0xc02c: "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+		0xc02f: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+		0xc030: "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+		0xcca8: "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+		0xcca9: "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+		// TLS 1.2 RSA suites (no PFS — PQC gap)
+		0x002f: "TLS_RSA_WITH_AES_128_CBC_SHA",
+		0x0035: "TLS_RSA_WITH_AES_256_CBC_SHA",
+		0x009c: "TLS_RSA_WITH_AES_128_GCM_SHA256",
+		0x009d: "TLS_RSA_WITH_AES_256_GCM_SHA384",
+	}
+	return names[id]
 }
 
 // isTimeout returns true for context deadline / net timeout errors.

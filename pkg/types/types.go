@@ -42,6 +42,20 @@ type CertificateInfo struct {
 	IPAddrs             []net.IP `json:"ips"`
 	CertFingerprint     string   `json:"cert_fingerprint"`
 	PubkeyFingerprint   string   `json:"pubkey_fingerprint"`
+
+	// TLS metadata for PQC gap analysis.
+	// TLSVersion is the negotiated TLS version ("TLS 1.3", "TLS 1.2", …).
+	// TLSCipher is the cipher suite name (e.g. "TLS_AES_256_GCM_SHA384").
+	// CertSigAlgo is the certificate signature algorithm as reported by Go
+	// (e.g. "ECDSA-SHA256", "SHA256-RSA", "Ed25519").  "Unknown" means the
+	// OID is not in Go's x509 package — a likely indicator of a PQC cert.
+	// CertKeyType / CertKeyBits are the leaf certificate's public key type
+	// ("RSA", "EC", "Ed25519", "unknown") and size in bits (0 for Ed25519).
+	TLSVersion  string `json:"tls_version,omitempty"`
+	TLSCipher   string `json:"tls_cipher,omitempty"`
+	CertSigAlgo string `json:"cert_sig_algo,omitempty"`
+	CertKeyType string `json:"cert_key_type,omitempty"`
+	CertKeyBits int    `json:"cert_key_bits,omitempty"`
 }
 
 type Result struct {

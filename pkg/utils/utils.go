@@ -18,7 +18,7 @@ var domainRegex = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-
 // GetSSLCertContext dials addr over TLS and returns the first peer certificate (see Probe for the version that also says why a probe failed).
 // The context deadline covers the entire operation: TCP connect + TLS handshake.
 func GetSSLCertContext(ctx context.Context, addr string) (*x509.Certificate, error) {
-	cert, _, err := Probe(ctx, addr, SockOpts{})
+	cert, _, _, err := Probe(ctx, addr, SockOpts{})
 	return cert, err
 }
 

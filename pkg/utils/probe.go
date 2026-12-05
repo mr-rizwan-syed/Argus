@@ -2,6 +2,9 @@ package utils
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -40,23 +43,43 @@ type SockOpts struct {
 	FastClose  bool // SO_LINGER 0: close with a reset instead of FIN + TIME_WAIT, so finished probes leave nothing behind in the kernel
 }
 
-// Probe dials addr, does a TLS handshake without verification and returns the first certificate. On failure it also returns the reason.
-func Probe(ctx context.Context, addr string, opts SockOpts) (*x509.Certificate, Fail, error) {
+// Probe dials addr, does a TLS handshake without verification and returns the
+// first certificate plus the full TLS connection state. On failure it also
+// returns the reason. Callers that need TLS metadata (version, cipher suite)
+// for PQC gap analysis should read the returned state; it is nil on failure.
+func Probe(ctx context.Context, addr string, opts SockOpts) (*x509.Certificate, *tls.ConnectionState, Fail, error) {
 	d := &net.Dialer{Control: sockControl(opts)}
 	raw, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, classifyDial(err), err
+		return nil, nil, classifyDial(err), err
 	}
 	conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true})
 	defer conn.Close()
 	if err := conn.HandshakeContext(ctx); err != nil {
-		return nil, classifyTLS(err), err
+		return nil, nil, classifyTLS(err), err
 	}
-	certs := conn.ConnectionState().PeerCertificates
+	state := conn.ConnectionState()
+	certs := state.PeerCertificates
 	if len(certs) == 0 {
-		return nil, FailNoCert, fmt.Errorf("no certificates presented by %s", addr)
+		return nil, nil, FailNoCert, fmt.Errorf("no certificates presented by %s", addr)
 	}
-	return certs[0], FailNone, nil
+	return certs[0], &state, FailNone, nil
+}
+
+// CertKeyInfo returns the public key type and bit size for a certificate's
+// public key. Bit size is 0 for fixed-size key types (Ed25519).
+func CertKeyInfo(pub interface{}) (keyType string, keyBits int) {
+	switch k := pub.(type) {
+	case *rsa.PublicKey:
+		return "RSA", k.N.BitLen()
+	case *ecdsa.PublicKey:
+		return "EC", k.Curve.Params().BitSize
+	case ed25519.PublicKey:
+		return "Ed25519", 0
+	default:
+		_ = k
+		return "unknown", 0
+	}
 }
 
 func isTimeout(err error) bool {
