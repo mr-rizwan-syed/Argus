@@ -1,3 +1,6 @@
+// The probe offers the post-quantum hybrid key exchange (X25519MLKEM768). Go switches it off for a module whose go.mod says `go 1.22`, whatever toolchain
+// builds it, so it is switched back on here for the binary. This setting exists from Go 1.24: an older toolchain refuses to build Argus.
+//go:debug tlsmlkem=1
 package main
 
 import (

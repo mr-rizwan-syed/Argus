@@ -3,6 +3,8 @@ package scrape
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"os"
@@ -293,26 +295,7 @@ SCAN:
 			}
 
 			totalHits.Add(1)
-			keyType, keyBits := utils.CertKeyInfo(cert.PublicKey)
-			info := &types.CertificateInfo{
-				OriginIP:          addr,
-				Organization:      cert.Subject.Organization,
-				OrganizationUnit:  cert.Subject.OrganizationalUnit,
-				CommonName:        cert.Subject.CommonName,
-				SAN:               cert.DNSNames,
-				Domains:           append([]string{cert.Subject.CommonName}, cert.DNSNames...),
-				Emails:            cert.EmailAddresses,
-				IPAddrs:           cert.IPAddresses,
-				CertFingerprint:   utils.SHA256Fingerprint(cert.Raw),
-				PubkeyFingerprint: utils.SHA256Fingerprint(cert.RawSubjectPublicKeyInfo),
-				CertSigAlgo:       cert.SignatureAlgorithm.String(),
-				CertKeyType:       keyType,
-				CertKeyBits:       keyBits,
-			}
-			if tlsState != nil {
-				info.TLSVersion = tlsVersionName(tlsState.Version)
-				info.TLSCipher = tlsCipherName(tlsState.CipherSuite)
-			}
+			info := certInfo(addr, cert, tlsState)
 			resultChannel <- types.Result{
 				IP:          addr,
 				Hit:         true,
@@ -363,6 +346,36 @@ SCAN:
 }
 
 // tlsVersionName maps a TLS version uint16 to a readable string.
+// certInfo turns one probe's certificate and TLS state into the output record. Kept apart from the probe loop so it can be tested.
+func certInfo(addr string, cert *x509.Certificate, tlsState *tls.ConnectionState) *types.CertificateInfo {
+	keyType, keyBits := utils.CertKeyInfo(cert.PublicKey)
+	info := &types.CertificateInfo{
+		OriginIP:          addr,
+		Organization:      cert.Subject.Organization,
+		OrganizationUnit:  cert.Subject.OrganizationalUnit,
+		CommonName:        cert.Subject.CommonName,
+		SAN:               cert.DNSNames,
+		Domains:           append([]string{cert.Subject.CommonName}, cert.DNSNames...),
+		Emails:            cert.EmailAddresses,
+		IPAddrs:           cert.IPAddresses,
+		CertFingerprint:   utils.SHA256Fingerprint(cert.Raw),
+		PubkeyFingerprint: utils.SHA256Fingerprint(cert.RawSubjectPublicKeyInfo),
+		CertKeyType:       keyType,
+		CertKeyBits:       keyBits,
+	}
+	info.CertSigAlgo, info.CertSigOID, _ = utils.SigAlgInfo(cert)
+	if name, oid := utils.PubKeyInfo(cert); name != "" {
+		info.CertKeyType, info.CertPubkeyOID = name, oid
+	}
+	if tlsState != nil {
+		info.TLSVersion = tlsVersionName(tlsState.Version)
+		info.TLSCipher = tlsCipherName(tlsState.CipherSuite)
+		info.TLSGroup = utils.NegotiatedGroup(tlsState)
+		info.ChainSigAlgos = utils.ChainSigAlgos(tlsState.PeerCertificates)
+	}
+	return info
+}
+
 func tlsVersionName(v uint16) string {
 	switch v {
 	case 0x0304:

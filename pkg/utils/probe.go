@@ -65,7 +65,7 @@ func Probe(ctx context.Context, addr string, opts SockOpts) (*x509.Certificate, 
 	if err != nil {
 		return nil, nil, classifyDial(err), err
 	}
-	conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true})
+	conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, CurvePreferences: ClientCurves()})
 	defer conn.Close()
 	hsCtx := ctx
 	if opts.HandshakeTimeout > 0 {

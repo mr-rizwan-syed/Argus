@@ -57,6 +57,15 @@ type CertificateInfo struct {
 	CertSigAlgo string `json:"cert_sig_algo,omitempty"`
 	CertKeyType string `json:"cert_key_type,omitempty"`
 	CertKeyBits int    `json:"cert_key_bits,omitempty"`
+
+	// Post-quantum metadata. CertSigAlgo/CertKeyType name an algorithm Go cannot ("ML-DSA-65", or "OID a.b.c" for an unregistered one) instead of "0"/"unknown";
+	// the OID fields keep the raw identifier and are set only in that case, so a normal certificate adds nothing.
+	// TLSGroup is the key exchange group the handshake used ("X25519MLKEM768" is the post-quantum hybrid); empty = not recorded (a build before Go 1.25, or a
+	// TLS 1.2 RSA key exchange). ChainSigAlgos lists the signature algorithms of the presented chain after the leaf, only when one of them is post-quantum or unnamed.
+	CertSigOID    string   `json:"cert_sig_oid,omitempty"`
+	CertPubkeyOID string   `json:"cert_pubkey_oid,omitempty"`
+	TLSGroup      string   `json:"tls_group,omitempty"`
+	ChainSigAlgos []string `json:"chain_sig_algos,omitempty"`
 }
 
 type Result struct {
