@@ -54,7 +54,7 @@ Scan only what you are authorised to scan (see [Responsible use](#responsible-us
 
 ### Go one-liner
 
-Needs Go 1.22.2 or newer. The binary lands in `$(go env GOPATH)/bin` (usually `~/go/bin`, make sure it is on your `PATH`).
+Needs Go 1.24 or newer (1.25 or newer to record the negotiated key exchange group, `tls_group`; with 1.24 that field stays empty). The binary lands in `$(go env GOPATH)/bin` (usually `~/go/bin`, make sure it is on your `PATH`).
 
 ```sh
 go install github.com/mr-rizwan-syed/argus/cmd/argus@latest
@@ -83,14 +83,14 @@ sha256sum -c bin/SHA256SUMS
 chmod +x bin/argus-linux-amd64 && ./bin/argus-linux-amd64 -h
 ```
 
-The binary is static (`CGO_ENABLED=0`, no libc needed), stripped, and built with Go 1.24.0 on Linux x86-64 using
+The binary is static (`CGO_ENABLED=0`, no libc needed), stripped, and built with Go 1.25.14 on Linux x86-64 using
 `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" ./cmd/argus`. Building the same source with those
 exact flags and Go version gives a **byte-identical** binary (check with `sha256sum`). Without `-buildvcs=false` Go stamps
 the git revision into the binary, so the file works the same but its hash differs.
 
 ### Build from source
 
-Needs Go 1.22.2 or newer. No C compiler is required.
+Needs Go 1.24 or newer (1.25 or newer for `tls_group`). No C compiler is required.
 
 ```sh
 git clone git@github.com:mr-rizwan-syed/Argus.git && cd Argus
