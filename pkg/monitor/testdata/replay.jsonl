@@ -1,0 +1,9 @@
+{"log":"Test Log A","operator":"Test","index":1,"seen":"2026-11-24T10:00:00Z","names":["www.acme.com"],"issuer_cn":"R3","fingerprint":"f1"}
+{"log":"Test Log A","operator":"Test","index":2,"seen":"2026-11-24T10:00:01Z","names":["paypal-secure-login.xyz","www.paypal-secure-login.xyz"],"issuer_cn":"R3","fingerprint":"f2"}
+{"log":"Test Log B","operator":"Test","index":3,"seen":"2026-11-24T10:00:02Z","names":["paypa1.com"],"fingerprint":"f3"}
+{"log":"Test Log B","operator":"Test","index":4,"seen":"2026-11-24T10:00:03Z","names":["example.org","blog.example.org"],"fingerprint":"f4"}
+{"log":"Test Log B","operator":"Test","index":5,"seen":"2026-11-24T10:00:04Z","names":["acme-portal.net"],"subject_o":"ACME, Inc.","fingerprint":"f5"}
+{"log":"Test Log B","operator":"Test","index":6,"seen":"2026-11-24T10:00:05Z","names":["status.acme.com"],"fingerprint":"f6"}
+{"log":"Test Log C","operator":"Test","index":7,"seen":"2026-11-24T10:00:06Z","names":["www.acme.com"],"fingerprint":"f1"}
+not json at all
+{"log":"Test Log C","operator":"Test","index":8,"seen":"2026-11-24T10:00:07Z","names":["xn--l-7sba6dbr.com"],"fingerprint":"f8"}
